@@ -199,6 +199,27 @@ function captureHashSession() {
   return true;
 }
 
+// Importación rápida desde un link: #import=<JSON exportado en base64url>
+function importFromHash() {
+  if (!location.hash.startsWith("#import=")) return false;
+  try {
+    const b = decodeURIComponent(location.hash.slice(8)).replace(/-/g, "+").replace(/_/g, "/");
+    const bin = atob(b + "=".repeat((4 - (b.length % 4)) % 4));
+    const d = JSON.parse(new TextDecoder().decode(Uint8Array.from(bin, c => c.charCodeAt(0))));
+    if (!d || typeof d.logs !== "object" || Array.isArray(d.logs)) throw new Error("formato inválido");
+    history.replaceState(null, "", location.pathname + location.search);
+    store = mergeStores(store, d);
+    store.logs ||= {};
+    save();
+    tab = ROUTINE.length;
+    return true;
+  } catch (e) {
+    history.replaceState(null, "", location.pathname + location.search);
+    supaMsg = "Error al importar: " + e.message;
+    return false;
+  }
+}
+
 const sessionStats = items => {
   let sets = 0, vol = 0;
   for (const e of Object.values(items || {})) for (const s of e.sets || []) {
@@ -869,6 +890,7 @@ setInterval(() => {
 // Si venimos del magic link, la sesión viene en el hash de la URL.
 const cameFromLogin = captureHashSession();
 if (cameFromLogin) tab = ROUTINE.length;
+importFromHash();
 render();
 
 // Al abrir la página, si hay sesión configurada, traer lo que haya en otros dispositivos.
