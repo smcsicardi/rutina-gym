@@ -9,11 +9,13 @@
   :root {
     --bg: #f4f5f7; --card: #fff; --text: #111827; --muted: #6b7280; --line: #e5e7eb;
     --accent: #2563eb; --accent-soft: #dbeafe; --ok: #16a34a; --ok-soft: #dcfce7; --chip2: #f3f4f6;
+    --chart-1: #2563eb; --chart-2: #16a34a; --chart-3: #d97706; --danger: #dc2626;
   }
   @media (prefers-color-scheme: dark) {
     :root {
       --bg: #0b0f17; --card: #151b26; --text: #e5e7eb; --muted: #9ca3af; --line: #263041;
       --accent: #60a5fa; --accent-soft: #1e3a5f; --ok: #4ade80; --ok-soft: #14361f; --chip2: #1f2937;
+      --chart-1: #60a5fa; --chart-2: #4ade80; --chart-3: #fbbf24; --danger: #f87171;
     }
   }
   * { box-sizing: border-box; }
@@ -74,6 +76,45 @@
   .hist-day ul { margin: 0; padding-left: 18px; font-size: 14px; }
   .btns { display: flex; gap: 8px; flex-wrap: wrap; margin: 10px 0 18px; }
   .btn { font: inherit; padding: 8px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--text); cursor: pointer; }
+
+  /* Progreso / gráficos */
+  .kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 0 0 14px; }
+  @media (max-width: 560px) { .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .kpi { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
+  .kpi strong { display: block; font-size: 20px; line-height: 1.2; }
+  .kpi span { font-size: 12px; color: var(--muted); }
+  .chart-card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px; margin-bottom: 14px; }
+  .chart-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 6px; }
+  .chart-head b { font-size: 15px; }
+  .chart-head select { margin: 0; width: auto; min-width: 210px; max-width: 100%; }
+  @media (max-width: 560px) { .chart-head select { width: 100%; } }
+  .chart-sub { font-size: 12px; color: var(--muted); }
+  .chart-svg { width: 100%; height: auto; display: block; overflow: visible; }
+  .chart-svg .grid-line { stroke: var(--line); stroke-dasharray: 3 4; }
+  .chart-svg .axis-text { fill: var(--muted); font-size: 10px; }
+  .chart-svg .bar { transition: opacity .15s; }
+  .chart-svg .bar:hover { opacity: .78; }
+  .chart-svg .line { fill: none; stroke: var(--accent); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+  .chart-svg .dot { fill: var(--card); stroke: var(--accent); stroke-width: 2.5; }
+  .chart-svg .point-label { fill: var(--text); font-size: 9px; font-weight: 600; }
+  .chart-legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: 12px; color: var(--muted); margin-top: 6px; }
+  .chart-legend i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 4px; vertical-align: 0; }
+  .chart-note { font-size: 12px; color: var(--muted); margin-top: 6px; }
+  .delta.up { color: var(--ok); font-weight: 600; }
+  .delta.down { color: var(--danger); font-weight: 600; }
+  .delta.flat { color: var(--muted); font-weight: 600; }
+
+  /* Sincronización */
+  .sync-card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px; margin-bottom: 14px; }
+  .sync-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+  .sync-head b { font-size: 15px; }
+  .sync-state { font-size: 12px; color: var(--muted); }
+  .sync-state.ok { color: var(--ok); font-weight: 600; }
+  .sync-state.err { color: var(--danger); font-weight: 600; }
+  .sync-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; align-items: center; }
+  .sync-row input { flex: 1; min-width: 200px; font: inherit; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--text); }
+  .sync-row a.btn { text-decoration: none; display: inline-block; }
+
   footer { font-size: 12px; color: var(--muted); text-align: center; padding: 20px 16px 40px; }
 </style>
 </head>
@@ -91,7 +132,7 @@
 <main class="wrap" id="main"></main>
 <footer>
   Imágenes e instrucciones: <a href="https://github.com/yuhonas/free-exercise-db" target="_blank" rel="noopener">free-exercise-db</a> (dominio público).
-  Tus datos se guardan solo en este navegador.
+  Tus datos se guardan en este navegador; podés sincronizarlos entre dispositivos desde <b>Historial</b>.
 </footer>
 
 <script src="data.js"></script>
@@ -104,12 +145,257 @@ const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":
 let store = {};
 try { store = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) {}
 store.logs ||= {};      // logs[fecha][dia][idx] = {ex, sets:[{reps,kg,done}]}
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) {} };
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) {} schedulePush(); };
 
 const today = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
 let date = today();
 let tab = store.tab ?? 0;
+let chartEx = null;
 const openCards = new Set();
+
+// ---------- Sincronización entre dispositivos (Supabase: Auth + Postgres con RLS) ----------
+// La anon key es pública por diseño: el acceso a los datos lo protege RLS (auth.uid() = user_id).
+const SUPA_KEY = "rutina-gym-supa-v1";
+const SUPA_ANON = "sb_publishable_I8B6ZYsFlWjgj4TRBZZZOw_rbdb0iu9"; // publishable key (pública, protegida por RLS)
+const SUPA_URL = ""; // Project URL, p. ej. https://xxxx.supabase.co
+let supa = {};
+try { supa = { url: SUPA_URL, key: SUPA_ANON, ...(JSON.parse(localStorage.getItem(SUPA_KEY)) || {}) }; } catch (e) { supa = { url: SUPA_URL, key: SUPA_ANON }; }
+const saveSupa = () => { try { localStorage.setItem(SUPA_KEY, JSON.stringify(supa)); } catch (e) {} };
+let supaBusy = false, supaMsg = "", pushTimer = null;
+const supaReady = () => !!(supa.url && supa.key);
+const supaSession = () => supa.session?.access_token ? supa.session : null;
+const supaBase = () => String(supa.url || "").replace(/\/+$/, "");
+const nowSec = () => Math.floor(Date.now() / 1000);
+
+const decodeJwt = t => {
+  try {
+    const p = t.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+    return JSON.parse(atob(p + "=".repeat((4 - (p.length % 4)) % 4)));
+  } catch (e) { return {}; }
+};
+
+// Toma la sesión que devuelve el magic link en el hash de la URL.
+function captureHashSession() {
+  if (!location.hash) return false;
+  const hp = new URLSearchParams(location.hash.slice(1));
+  if (hp.get("error_description") || hp.get("error")) {
+    supaMsg = "Error: " + (hp.get("error_description") || hp.get("error"));
+    history.replaceState(null, "", location.pathname + location.search);
+    return false;
+  }
+  const access = hp.get("access_token"), refresh = hp.get("refresh_token");
+  if (!access) return false;
+  const jwt = decodeJwt(access);
+  supa.session = {
+    access_token: access,
+    refresh_token: refresh || "",
+    expires_at: +hp.get("expires_in") ? nowSec() + +hp.get("expires_in") : 0,
+    user_id: jwt.sub || "",
+    email: jwt.email || supa.lastEmail || "",
+  };
+  saveSupa();
+  history.replaceState(null, "", location.pathname + location.search);
+  supaMsg = "";
+  return true;
+}
+
+const sessionStats = items => {
+  let sets = 0, vol = 0;
+  for (const e of Object.values(items || {})) for (const s of e.sets || []) {
+    if (!s?.done) continue;
+    sets++; vol += (+s.kg || 0) * (+s.reps || 0);
+  }
+  return { sets, vol };
+};
+
+// Une dos copias: por fecha y día gana la que tenga más series completadas.
+function mergeStores(a, b) {
+  const out = { logs: {}, defaults: { ...(a.defaults || {}), ...(b.defaults || {}) } };
+  out.tab = b.tab ?? a.tab;
+  const dates = new Set([...Object.keys(a.logs || {}), ...Object.keys(b.logs || {})]);
+  for (const d of dates) {
+    out.logs[d] = {};
+    const days = new Set([...Object.keys(a.logs?.[d] || {}), ...Object.keys(b.logs?.[d] || {})]);
+    for (const day of days) {
+      const la = a.logs?.[d]?.[day], lb = b.logs?.[d]?.[day];
+      if (!la) out.logs[d][day] = lb;
+      else if (!lb) out.logs[d][day] = la;
+      else {
+        const sa = sessionStats(la), sb = sessionStats(lb);
+        out.logs[d][day] = (sa.sets > sb.sets || (sa.sets === sb.sets && sa.vol >= sb.vol)) ? la : lb;
+      }
+    }
+  }
+  return out;
+}
+
+async function supaRefresh() {
+  const rt = supa.session?.refresh_token;
+  if (!rt) throw new Error("sesión vencida, volvé a entrar");
+  const res = await fetch(supaBase() + "/auth/v1/token?grant_type=refresh_token", {
+    method: "POST",
+    headers: { apikey: supa.key, "Content-Type": "application/json" },
+    body: JSON.stringify({ refresh_token: rt }),
+  });
+  if (!res.ok) throw new Error("no se pudo renovar la sesión");
+  const d = await res.json();
+  supa.session = {
+    access_token: d.access_token,
+    refresh_token: d.refresh_token,
+    expires_at: d.expires_at || nowSec() + (d.expires_in || 3600),
+    user_id: d.user?.id || supa.session.user_id,
+    email: d.user?.email || supa.session.email,
+  };
+  saveSupa();
+}
+
+// Llamada a PostgREST con la sesión del usuario; renueva el token si venció.
+async function supaFetch(path, opts = {}, retry = true) {
+  const res = await fetch(supaBase() + path, {
+    ...opts,
+    headers: {
+      apikey: supa.key,
+      Authorization: `Bearer ${supa.session?.access_token || supa.key}`,
+      "Content-Type": "application/json",
+      ...(opts.headers || {}),
+    },
+  });
+  if (res.status === 401 && retry && supa.session?.refresh_token) {
+    await supaRefresh();
+    return supaFetch(path, opts, false);
+  }
+  if (res.status === 401) throw new Error("sesión vencida, volvé a entrar");
+  return res;
+}
+
+async function supaLogin(email) {
+  const clean = (email || "").trim();
+  if (!clean || !clean.includes("@")) throw new Error("ingresá tu email");
+  const redirect = location.origin + location.pathname;
+  const res = await fetch(supaBase() + "/auth/v1/otp?redirect_to=" + encodeURIComponent(redirect), {
+    method: "POST",
+    headers: { apikey: supa.key, "Content-Type": "application/json" },
+    body: JSON.stringify({ email: clean, create_user: true }),
+  });
+  if (!res.ok) {
+    const txt = await res.text().catch(() => "");
+    throw new Error(res.status === 429 ? "demasiados intentos, esperá un minuto"
+      : "no se pudo enviar el link" + (txt ? ` (${txt.slice(0, 80)})` : ""));
+  }
+}
+
+async function supaPull() {
+  const uid = encodeURIComponent(supa.session.user_id);
+  const res = await supaFetch(`/rest/v1/progress?select=data&user_id=eq.${uid}`, { headers: { Accept: "application/json" } });
+  if (!res.ok) throw new Error("no se pudo leer la nube (" + res.status + ")");
+  const rows = await res.json();
+  return rows?.[0]?.data || {};
+}
+
+async function supaPush() {
+  const res = await supaFetch("/rest/v1/progress?on_conflict=user_id", {
+    method: "POST",
+    headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
+    body: JSON.stringify([{ user_id: supa.session.user_id, data: store, updated_at: new Date().toISOString() }]),
+  });
+  if (!res.ok) throw new Error("no se pudo guardar en la nube (" + res.status + ")");
+}
+
+async function supaSync() {
+  if (!supaReady() || !supaSession() || supaBusy) return;
+  supaBusy = true; supaMsg = "Sincronizando…"; renderSyncStatus();
+  try {
+    if (supa.session.expires_at && supa.session.expires_at < nowSec() + 30) await supaRefresh();
+    const remote = await supaPull();
+    const before = JSON.stringify(store);
+    store = mergeStores(store, remote);
+    store.logs ||= {};
+    if (JSON.stringify(store) !== before) {
+      try { localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) {}
+      render();
+    }
+    await supaPush();
+    supa.lastSync = new Date().toISOString();
+    saveSupa();
+    supaMsg = "";
+  } catch (e) {
+    const msg = e && e.message === "Failed to fetch" ? "sin conexión" : (e?.message || String(e));
+    supaMsg = "Error: " + msg;
+    if (/sesión vencida|no se pudo renovar/.test(msg)) { delete supa.session; saveSupa(); render(); }
+  } finally {
+    supaBusy = false;
+    renderSyncStatus();
+  }
+}
+
+function schedulePush() {
+  if (!supaReady() || !supaSession()) return;
+  clearTimeout(pushTimer);
+  pushTimer = setTimeout(supaSync, 2500);
+}
+
+function supaStatusText() {
+  if (supaMsg) return supaMsg;
+  if (!supaReady()) return "Sin configurar · datos solo en este navegador";
+  if (!supaSession()) return "Sin sesión · datos solo en este navegador";
+  if (supa.lastSync) {
+    const d = new Date(supa.lastSync);
+    return "Conectado · último sync " + d.toLocaleString("es-AR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+  }
+  return "Conectado";
+}
+
+function renderSyncStatus() {
+  const el = document.getElementById("syncState");
+  if (!el) return;
+  el.textContent = supaStatusText();
+  const active = supaReady() && !!supaSession();
+  el.className = "sync-state " + (supaMsg.startsWith("Error") ? "err" : active ? "ok" : "");
+}
+
+function syncHTML() {
+  const ready = supaReady(), active = ready && !!supaSession();
+  const state = `<span class="sync-state ${supaMsg.startsWith("Error") ? "err" : active ? "ok" : ""}" id="syncState">${esc(supaStatusText())}</span>`;
+  let body;
+  if (!ready) {
+    body = `
+    <div class="chart-note">Opcional: guardá tu progreso en una mini base Postgres gratuita de Supabase y usalo desde cualquier dispositivo con login por email. Tus datos siguen guardados localmente como respaldo.</div>
+    <div class="sync-row">
+      <input type="url" data-supa-url placeholder="https://tuproyecto.supabase.co" aria-label="URL del proyecto Supabase" spellcheck="false" value="${esc(supa.url || "")}">
+    </div>
+    <div class="sync-row">
+      <input type="password" data-supa-key placeholder="anon (publishable) key" aria-label="Anon key de Supabase" autocomplete="off" spellcheck="false" value="${esc(supa.key || "")}">
+      <button class="btn" data-supa-config>Guardar</button>
+    </div>
+    <details><summary>Cómo preparar Supabase (gratis)</summary>
+      <ol>
+        <li>Creá un proyecto en <a href="https://supabase.com/dashboard" target="_blank" rel="noopener">supabase.com</a> (plan Free).</li>
+        <li>En SQL Editor ejecutá el archivo <code>supabase/schema.sql</code> del repo: crea la tabla <code>progress</code> con RLS.</li>
+        <li>En Project Settings → API copiá <b>Project URL</b> y la <b>anon / publishable key</b> (nunca la <code>service_role</code>).</li>
+        <li>En Authentication → URL Configuration poné como Site URL la URL de esta página y agregala a Redirect URLs.</li>
+      </ol>
+    </details>`;
+  } else if (!active) {
+    body = `
+    <div class="chart-note">Ingresá tu email y te mando un link para entrar. La sesión queda en este dispositivo y se renueva sola.</div>
+    <div class="sync-row">
+      <input type="email" data-supa-email placeholder="vos@email.com" aria-label="Email" autocomplete="email" spellcheck="false" value="${esc(supa.lastEmail || "")}">
+      <button class="btn" data-supa-login>Enviar link</button>
+      <button class="btn" data-supa-reset>Cambiar configuración</button>
+    </div>`;
+  } else {
+    body = `
+    <div class="sync-row">
+      <button class="btn" data-supa-now>🔄 Sincronizar ahora</button>
+      <button class="btn" data-supa-logout>Cerrar sesión</button>
+    </div>
+    <div class="chart-note">${supa.session.email ? "Sesión de <b>" + esc(supa.session.email) + "</b>. " : ""}Se sincroniza solo al registrar series. Si dos dispositivos cargaron el mismo día, se queda la versión con más series completadas.</div>`;
+  }
+  return `<div class="sync-card" id="syncCard">
+    <div class="sync-head"><b>☁ Sincronizar entre dispositivos</b>${state}</div>
+    ${body}
+  </div>`;
+}
 
 function targets(item) {
   const parts = item.reps.split("-").map(s => s.trim());
@@ -218,9 +504,232 @@ function updateBar() {
   $("#bar").style.width = (100 * done / total) + "%";
 }
 
+// ---------- Gráficos de progreso ----------
+const MONTHS = ["ene","feb","mar","abr","may","jun","jul","ago","sep","oct","nov","dic"];
+const fmtDate = d => { const [, m, day] = d.split("-"); return `${+day} ${MONTHS[+m - 1]}`; };
+const fmtDateShort = d => { const [, m, day] = d.split("-"); return `${+day}/${+m}`; };
+const fmtKg = v => v >= 1000 ? `${(v / 1000).toFixed(1)} t` : `${Math.round(v)} kg`;
+const doneSets = e => (e.sets || []).filter(s => s?.done);
+
+function allSessions() {
+  const out = [];
+  for (const [date, days] of Object.entries(store.logs || {})) {
+    let vol = 0, sets = 0, dayKey = null;
+    for (const [day, items] of Object.entries(days)) {
+      let dayDone = false;
+      for (const e of Object.values(items)) {
+        for (const s of doneSets(e)) {
+          sets++;
+          vol += (+s.kg || 0) * (+s.reps || 0);
+          dayDone = true;
+        }
+      }
+      if (dayDone && dayKey == null) dayKey = day;
+    }
+    if (sets) out.push({ date, day: dayKey ?? "0", vol, sets });
+  }
+  return out.sort((a, b) => a.date.localeCompare(b.date));
+}
+
+function weightedExercises() {
+  const map = new Map();
+  for (const [date, days] of Object.entries(store.logs || {})) {
+    for (const items of Object.values(days)) {
+      for (const e of Object.values(items)) {
+        if (!doneSets(e).some(s => (+s.kg || 0) > 0)) continue;
+        const cur = map.get(e.ex) || { id: e.ex, dates: new Set() };
+        cur.dates.add(date);
+        map.set(e.ex, cur);
+      }
+    }
+  }
+  return [...map.values()]
+    .map(x => ({ id: x.id, count: x.dates.size, last: [...x.dates].sort().at(-1) || "" }))
+    .sort((a, b) => b.last.localeCompare(a.last) || b.count - a.count ||
+      (EXERCISES[a.id]?.es || a.id).localeCompare(EXERCISES[b.id]?.es || b.id));
+}
+
+function exerciseSeries(exId) {
+  const map = new Map();
+  for (const [date, days] of Object.entries(store.logs || {})) {
+    for (const items of Object.values(days)) {
+      for (const e of Object.values(items)) {
+        if (e.ex !== exId) continue;
+        const done = doneSets(e);
+        const weighted = done.filter(s => (+s.kg || 0) > 0);
+        if (!weighted.length) continue;
+        const top = Math.max(...weighted.map(s => +s.kg));
+        const reps = Math.max(...weighted.filter(s => +s.kg === top).map(s => +s.reps || 0));
+        const vol = done.reduce((a, s) => a + (+s.kg || 0) * (+s.reps || 0), 0);
+        const prev = map.get(date);
+        if (!prev || top > prev.top) map.set(date, { date, top, reps, vol });
+      }
+    }
+  }
+  return [...map.values()].sort((a, b) => a.date.localeCompare(b.date));
+}
+
+function niceScale(max, ticks = 4) {
+  if (!isFinite(max) || max <= 0) return { top: 1, step: 1 };
+  const rough = max / ticks;
+  const pow = Math.pow(10, Math.floor(Math.log10(rough)));
+  const norm = rough / pow;
+  const mult = norm <= 1 ? 1 : norm <= 2 ? 2 : norm <= 5 ? 5 : 10;
+  const step = mult * pow;
+  return { top: Math.ceil(max / step) * step, step };
+}
+
+function exerciseScale(kgs) {
+  const lo = Math.min(...kgs), hi = Math.max(...kgs);
+  const all5 = kgs.every(k => Math.abs(k / 5 - Math.round(k / 5)) < 1e-9);
+  if (all5) return { min: Math.max(0, Math.floor(lo / 5) * 5 - 5), max: Math.ceil(hi / 5) * 5 + 5, step: 5 };
+  const span = Math.max(hi - lo, 1);
+  const pad = Math.max(0.5, span * 0.25);
+  let min = Math.max(0, lo - pad), max = hi + pad;
+  const { step } = niceScale(max - min, 4);
+  min = Math.floor(min / step) * step;
+  max = Math.ceil(max / step) * step;
+  return { min, max, step };
+}
+
+function volumeChartSVG(sessions) {
+  const W = 720, H = 250, L = 48, R = 12, T = 18, B = 40;
+  const plotW = W - L - R, plotH = H - T - B;
+  const { top, step } = niceScale(Math.max(...sessions.map(s => s.vol)), 4);
+  const y = v => T + plotH - (v / top) * plotH;
+  const n = sessions.length;
+  const slot = plotW / n;
+  const bw = Math.min(30, slot * 0.62);
+  let grid = "", bars = "", xlabels = "";
+  for (let v = 0; v <= top + 1e-9; v += step) {
+    const yy = y(v);
+    grid += `<line class="grid-line" x1="${L}" y1="${yy}" x2="${W - R}" y2="${yy}"/>`;
+    grid += `<text class="axis-text" x="${L - 8}" y="${yy + 3}" text-anchor="end">${v >= 1000 ? (v / 1000) + "k" : v}</text>`;
+  }
+  sessions.forEach((s, i) => {
+    const x = L + slot * i + slot / 2;
+    const yy = y(s.vol);
+    const h = Math.max(0, T + plotH - yy);
+    const color = `var(--chart-${(+s.day % 3) + 1})`;
+    bars += `<rect class="bar" x="${x - bw / 2}" y="${yy}" width="${bw}" height="${h}" rx="3" fill="${color}"><title>${s.date} · Día ${+s.day + 1} · ${fmtKg(s.vol)} · ${s.sets} series</title></rect>`;
+    if (i === 0 || i === n - 1 || n <= 12 || i % Math.ceil(n / 10) === 0)
+      xlabels += `<text class="axis-text" x="${x}" y="${H - 16}" text-anchor="middle">${fmtDateShort(s.date)}</text>`;
+  });
+  return `<svg viewBox="0 0 ${W} ${H}" class="chart-svg" role="img" aria-label="Volumen por sesión">${grid}${bars}${xlabels}</svg>`;
+}
+
+function exerciseChartSVG(series) {
+  const W = 720, H = 260, L = 48, R = 24, T = 24, B = 42;
+  const plotW = W - L - R, plotH = H - T - B;
+  const kgs = series.map(p => p.top);
+  const { min, max, step } = exerciseScale(kgs);
+  const y = v => T + plotH - ((v - min) / (max - min)) * plotH;
+  const ts = series.map(p => +new Date(p.date + "T00:00:00"));
+  const minD = Math.min(...ts), maxD = Math.max(...ts);
+  const x = t => L + (maxD === minD ? plotW / 2 : ((t - minD) / (maxD - minD)) * plotW);
+  let grid = "";
+  for (let v = min; v <= max + 1e-9; v += step) {
+    const yy = y(v);
+    grid += `<line class="grid-line" x1="${L}" y1="${yy}" x2="${W - R}" y2="${yy}"/>`;
+    grid += `<text class="axis-text" x="${L - 8}" y="${yy + 3}" text-anchor="end">${Number.isInteger(v) ? v : v.toFixed(1)}</text>`;
+  }
+  const pts = series.map(p => [x(+new Date(p.date + "T00:00:00")), y(p.top)]);
+  const path = `<polyline class="line" points="${pts.map(p => p.join(",")).join(" ")}"/>`;
+  const maxI = kgs.indexOf(Math.max(...kgs));
+  const show = new Set(series.length <= 10 ? series.map((_, i) => i) : [0, series.length - 1, maxI]);
+  let dots = "", labels = "";
+  series.forEach((p, i) => {
+    const [xx, yy] = pts[i];
+    dots += `<circle class="dot" cx="${xx}" cy="${yy}" r="4"><title>${p.date} · ${p.top} kg${p.reps ? " × " + p.reps : ""}</title></circle>`;
+    if (show.has(i))
+      labels += `<text class="point-label" x="${xx}" y="${yy - 9}" text-anchor="middle">${p.top}</text>`;
+  });
+  let xlabels = "";
+  if (maxD === minD) {
+    xlabels = `<text class="axis-text" x="${x(minD)}" y="${H - 18}" text-anchor="middle">${fmtDate(series[0].date)}</text>`;
+  } else {
+    const ticks = 4;
+    for (let i = 0; i < ticks; i++) {
+      const t = minD + (maxD - minD) * (i / (ticks - 1));
+      const xx = x(t);
+      const d = new Date(t);
+      const anchor = i === 0 ? "start" : i === ticks - 1 ? "end" : "middle";
+      xlabels += `<text class="axis-text" x="${xx}" y="${H - 18}" text-anchor="${anchor}">${d.getDate()} ${MONTHS[d.getMonth()]}</text>`;
+    }
+  }
+  return `<svg viewBox="0 0 ${W} ${H}" class="chart-svg" role="img" aria-label="Evolución del peso por ejercicio">${grid}${path}${dots}${labels}${xlabels}</svg>`;
+}
+
+function exerciseChartHTML() {
+  const list = weightedExercises();
+  if (!list.length) {
+    return `<div class="chart-card" id="exChart">
+      <div class="chart-head"><b>Evolución por ejercicio</b></div>
+      <p class="chart-note">Todavía no hay series con peso registrado.</p>
+    </div>`;
+  }
+  if (!list.some(x => x.id === chartEx)) chartEx = list[0].id;
+  const series = exerciseSeries(chartEx);
+  const first = series[0], last = series.at(-1);
+  const dKg = last.top - first.top;
+  const pct = first.top ? (dKg / first.top) * 100 : 0;
+  const cls = dKg > 0 ? "up" : dKg < 0 ? "down" : "flat";
+  const kgTxt = dKg === 0 ? `${first.top} kg` : `${first.top} → ${last.top} kg`;
+  const pctTxt = dKg === 0 ? "sin cambio de peso" : `${pct > 0 ? "+" : ""}${pct.toFixed(0)}%`;
+  const r0 = first.reps || 0, r1 = last.reps || 0;
+  const repTxt = r0 && r1 ? (r0 === r1 ? `${r0} reps` : `${r0} → ${r1} reps`) : "";
+  const options = list.map(x =>
+    `<option value="${esc(x.id)}" ${x.id === chartEx ? "selected" : ""}>${esc(EXERCISES[x.id]?.es || x.id)} (${x.count})</option>`).join("");
+  return `<div class="chart-card" id="exChart">
+    <div class="chart-head">
+      <div><b>Evolución por ejercicio</b><div class="chart-sub">Peso máximo de la mejor serie por sesión</div></div>
+      <select data-chart-ex aria-label="Elegir ejercicio">${options}</select>
+    </div>
+    <div class="chart-sub"><span class="delta ${cls}">${kgTxt} · ${pctTxt}</span>${repTxt ? " · " + repTxt : ""}</div>
+    ${exerciseChartSVG(series)}
+    <div class="chart-note">Cada punto es una sesión. En máquinas el salto mínimo suele ser 5 kg: mantener el mismo peso 2–3 sesiones mientras suben las reps es parte normal de la progresión.</div>
+  </div>`;
+}
+
+function renderExerciseChart() {
+  const el = document.getElementById("exChart");
+  if (el) el.outerHTML = exerciseChartHTML();
+}
+
+function chartsHTML() {
+  const sessions = allSessions();
+  if (!sessions.length) {
+    return `<h2>Progreso</h2><p class="chart-note">Registrá series para ver los gráficos.</p>`;
+  }
+  const withVol = sessions.filter(s => s.vol > 0);
+  const totalVol = sessions.reduce((a, s) => a + s.vol, 0);
+  const weighted = weightedExercises();
+  const kpis = `<div class="kpis">
+    <div class="kpi"><strong>${sessions.length}</strong><span>Sesiones registradas</span></div>
+    <div class="kpi"><strong>${fmtKg(totalVol)}</strong><span>Volumen total</span></div>
+    <div class="kpi"><strong>${weighted.length}</strong><span>Ejercicios con peso</span></div>
+    <div class="kpi"><strong>${fmtDate(sessions.at(-1).date)}</strong><span>Última sesión</span></div>
+  </div>`;
+  let volChart = "";
+  if (withVol.length) {
+    const days = [...new Set(withVol.map(s => s.day))].sort();
+    const legend = days.map(d => {
+      const label = (ROUTINE[d]?.title || `Día ${+d + 1}`).split(" · ")[0];
+      return `<span><i style="background:var(--chart-${(+d % 3) + 1})"></i>${esc(label)}</span>`;
+    }).join("");
+    volChart = `<div class="chart-card">
+      <div class="chart-head"><div><b>Volumen por sesión</b><div class="chart-sub">kg × reps de las series completadas</div></div></div>
+      ${volumeChartSVG(withVol)}
+      <div class="chart-legend">${legend}</div>
+      <div class="chart-note">Las sesiones sin kg registrado no suman volumen y no aparecen como barra.</div>
+    </div>`;
+  }
+  return `<h2>Progreso</h2>${kpis}${volChart}${exerciseChartHTML()}`;
+}
+
 function renderHistory() {
   const dates = Object.keys(store.logs).sort().reverse();
-  let html = `<h2>Historial</h2><div class="btns">
+  let html = chartsHTML() + syncHTML() + `<h2>Historial</h2><div class="btns">
     <button class="btn" data-export>⬇ Exportar datos</button>
     <label class="btn">⬆ Importar<input type="file" accept="application/json" data-import hidden></label></div>`;
   const rows = [];
@@ -249,6 +758,42 @@ $("#date").addEventListener("change", ev => { date = ev.target.value || today();
 
 $("#main").addEventListener("click", ev => {
   const t = ev.target;
+  if (t.closest("[data-supa-config]")) {
+    const card = t.closest(".sync-card");
+    const url = card.querySelector("[data-supa-url]").value.trim();
+    const key = card.querySelector("[data-supa-key]").value.trim();
+    if (!/^https:\/\/[a-z0-9.-]+\.supabase\.co\/?$/i.test(url)) { supaMsg = "Error: URL inválida (https://xxxx.supabase.co)"; renderSyncStatus(); return; }
+    if (!key) { supaMsg = "Error: falta la anon key"; renderSyncStatus(); return; }
+    supa.url = url.replace(/\/+$/, ""); supa.key = key; supaMsg = "";
+    saveSupa(); renderHistory(); return;
+  }
+  if (t.closest("[data-supa-reset]")) {
+    delete supa.url; delete supa.key; delete supa.session; delete supa.lastSync;
+    supaMsg = ""; saveSupa(); renderHistory(); return;
+  }
+  if (t.closest("[data-supa-login]")) {
+    const btn = t.closest("[data-supa-login]");
+    const email = t.closest(".sync-card").querySelector("[data-supa-email]").value.trim();
+    btn.disabled = true;
+    supaLogin(email).then(() => {
+      supa.lastEmail = email; saveSupa();
+      supaMsg = "Te enviamos un link a " + email + " · abrilo en este dispositivo";
+      render();
+    }).catch(e => {
+      supaMsg = "Error: " + e.message;
+      render();
+    }).finally(() => { btn.disabled = false; });
+    return;
+  }
+  if (t.closest("[data-supa-now]")) { supaSync(); return; }
+  if (t.closest("[data-supa-logout]")) {
+    const s = supa.session;
+    delete supa.session; delete supa.lastSync; supaMsg = "";
+    saveSupa();
+    if (s?.access_token && supaReady())
+      fetch(supaBase() + "/auth/v1/logout", { method: "POST", headers: { apikey: supa.key, Authorization: "Bearer " + s.access_token } }).catch(() => {});
+    renderHistory(); return;
+  }
   if (t.closest("[data-export]")) {
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([JSON.stringify(store, null, 1)], { type: "application/json" }));
@@ -298,6 +843,7 @@ $("#main").addEventListener("change", ev => {
       .catch(() => alert("Archivo inválido"));
     return;
   }
+  if (t.matches("[data-chart-ex]")) { chartEx = t.value; renderExerciseChart(); return; }
   const cardEl = t.closest(".card"); if (!cardEl) return;
   const idx = +cardEl.dataset.idx;
   const e = entry(tab, idx, true);
@@ -320,7 +866,13 @@ setInterval(() => {
   });
 }, 900);
 
+// Si venimos del magic link, la sesión viene en el hash de la URL.
+const cameFromLogin = captureHashSession();
+if (cameFromLogin) tab = ROUTINE.length;
 render();
+
+// Al abrir la página, si hay sesión configurada, traer lo que haya en otros dispositivos.
+if (supaReady() && supaSession()) supaSync();
 </script>
 </body>
 </html>
