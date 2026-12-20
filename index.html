@@ -157,7 +157,7 @@ const openCards = new Set();
 // La anon key es pública por diseño: el acceso a los datos lo protege RLS (auth.uid() = user_id).
 const SUPA_KEY = "rutina-gym-supa-v1";
 const SUPA_ANON = "sb_publishable_I8B6ZYsFlWjgj4TRBZZZOw_rbdb0iu9"; // publishable key (pública, protegida por RLS)
-const SUPA_URL = ""; // Project URL, p. ej. https://xxxx.supabase.co
+const SUPA_URL = "https://hiyhqpuuajrgltkjhlyz.supabase.co"; // Project URL
 let supa = {};
 try { supa = { url: SUPA_URL, key: SUPA_ANON, ...(JSON.parse(localStorage.getItem(SUPA_KEY)) || {}) }; } catch (e) { supa = { url: SUPA_URL, key: SUPA_ANON }; }
 const saveSupa = () => { try { localStorage.setItem(SUPA_KEY, JSON.stringify(supa)); } catch (e) {} };
